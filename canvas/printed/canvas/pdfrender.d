@@ -544,6 +544,8 @@ private:
         if (_isSetDashPattern)
             return; // already emitted to PDF; do nothing
 
+        // Note: no `outDelim()` here since [ is a delimiter char,
+        // see PDF PDF 32000-1:2008 section 7.2.2
         output(format!"[%-(%f %)] %f d"(_dashSegments, _dashOffset));
         _isSetDashPattern = true;
     }
