@@ -545,6 +545,7 @@ private:
             return; // already emitted to PDF; do nothing
 
         output(format!"[%-(%f %)] %f d"(_dashSegments, _dashOffset));
+        _isSetDashPattern = true;
     }
 
     // </alpha support>
