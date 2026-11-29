@@ -1,7 +1,7 @@
 /**
 SVG renderer.
 
-Copyright: Guillaume Piolat 2018.
+Copyright: Guillaume Piolat 2018-2026.
 License:   $(LINK2 http://www.boost.org/LICENSE_1_0.txt, Boost License 1.0)
 */
 module printed.canvas.svgrender;
@@ -41,7 +41,7 @@ public:
         _pageHeightMm = pageHeightMm;
         _options = options;
 
-        _stateStack = [ State(0) ];
+        _stateStack = [ State.init ];
         beginPage();
     }
 
@@ -67,8 +67,7 @@ public:
 
     override void save()
     {
-        _stateStack ~= State(currentOpenedNestedGroups() + 1);
-        output("<g>");
+        _stateStack ~= st;
     }
 
     /// Restore the graphical contect: transformation matrices.
@@ -77,9 +76,9 @@ public:
         // if you crash here => too much restore() without save()
         assert(_stateStack.length > 1);
 
-        int nestedGroupsBefore = currentOpenedNestedGroups();
+        int nestedGroupsBefore = st.openedNestedGroups;
         _stateStack = _stateStack[0..$-1]; // pop
-        int nestedGroupsAfter = currentOpenedNestedGroups();
+        int nestedGroupsAfter = st.openedNestedGroups;
 
         for (int n = nestedGroupsBefore; n > nestedGroupsAfter; --n)
         {
@@ -97,7 +96,7 @@ public:
 
     override void fillStyle(Brush brush)
     {
-        _currentFill = brush.toSVGColor();
+        st.currentFill = brush.toSVGColor();
     }
 
     override void fillStyle(const(char)[] color)
@@ -107,7 +106,7 @@ public:
 
     override void strokeStyle(Brush brush)
     {
-        _currentStroke = brush.toSVGColor();
+        st.currentStroke = brush.toSVGColor();
     }
 
     override void strokeStyle(const(char)[] color)
@@ -118,38 +117,36 @@ public:
     override void setLineDash(float[] segments = [])
     {
         if (isValidLineDashPattern(segments))
-            _dashSegments = normalizeLineDashPattern(segments);
+            st.dashSegments = normalizeLineDashPattern(segments);
     }
 
     override float[] getLineDash()
     {
-        return _dashSegments.dup;
+        return st.dashSegments.dup;
     }
 
     override void lineDashOffset(float offset)
     {
-        _dashOffset = offset;
+        st.dashOffset = offset;
     }
 
     override float lineDashOffset()
     {
-        return _dashOffset;
+        return st.dashOffset;
     }
 
     override void fillRect(float x, float y, float width, float height)
     {
         output(format(`<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/>`,
-                      convertFloatToText(x), convertFloatToText(y), convertFloatToText(width), convertFloatToText(height), _currentFill));
+                      convertFloatToText(x), convertFloatToText(y), convertFloatToText(width), convertFloatToText(height), st.currentFill));
     }
 
     override void strokeRect(float x, float y, float width, float height)
     {
         output(format(`<rect x="%s" y="%s" width="%s" height="%s" stroke="%s" stroke-width="%s" stroke-dasharray="%-(%f %)" stroke-dashoffset="%f" fill="none"/>`,
                       convertFloatToText(x), convertFloatToText(y), convertFloatToText(width), convertFloatToText(height), 
-                      _currentStroke, convertFloatToText(_currentLineWidth), _dashSegments, _dashOffset));
+                      st.currentStroke, convertFloatToText(st.currentLineWidth), st.dashSegments, st.dashOffset));
     }
-
-
 
     override TextMetrics measureText(const(char)[] text)
     {
@@ -223,7 +220,7 @@ public:
         }
 
         output(format(`<text x="%s" y="%s" font-family="%s" font-size="%s" fill="%s" text-anchor="%s">%s</text>`,
-                      convertFloatToText(x), convertFloatToText(y + textBaselineInMm), svgFamilyName, convertFloatToText(_fontSize), _currentFill, textAnchor, text));
+                      convertFloatToText(x), convertFloatToText(y + textBaselineInMm), svgFamilyName, convertFloatToText(_fontSize), st.currentFill, textAnchor, text));
         // TODO escape XML sequences in text
     }
 
@@ -234,7 +231,7 @@ public:
 
     override void lineWidth(float width)
     {
-        _currentLineWidth = width;
+        st.currentLineWidth = width;
     }
 
     override void lineTo(float dx, float dy)
@@ -244,17 +241,17 @@ public:
 
     override void fill()
     {
-        output(format(`<path d="%s" fill="%s"/>`, _currentPath, _currentFill));
+        output(format(`<path d="%s" fill="%s"/>`, _currentPath, st.currentFill));
     }
 
     override void stroke()
     {
-        output(format(`<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-dasharray="%-(%f %)" stroke-dashoffset="%f"/>`, _currentPath, _currentStroke, convertFloatToText(_currentLineWidth), _dashSegments, _dashOffset));
+        output(format(`<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-dasharray="%-(%f %)" stroke-dashoffset="%f"/>`, _currentPath, st.currentStroke, convertFloatToText(st.currentLineWidth), st.dashSegments, st.dashOffset));
     }
 
     override void fillAndStroke()
     {
-        output(format(`<path d="%s" fill="%s" stroke="%s" stroke-width="%s" stroke-dasharray="%-(%f %)" stroke-dashoffset="%f"/>`, _currentPath, _currentFill, _currentStroke, convertFloatToText(_currentLineWidth), _dashSegments, _dashOffset));
+        output(format(`<path d="%s" fill="%s" stroke="%s" stroke-width="%s" stroke-dasharray="%-(%f %)" stroke-dashoffset="%f"/>`, _currentPath, st.currentFill, st.currentStroke, convertFloatToText(st.currentLineWidth), st.dashSegments, st.dashOffset));
     }
 
     override void closePath()
@@ -295,20 +292,20 @@ public:
     override void scale(float x, float y)
     {
         output(format(`<g transform="scale(%s %s)">`, convertFloatToText(x), convertFloatToText(y)));
-        currentState().openedNestedGroups += 1;
+        st.openedNestedGroups += 1;
     }
 
     override void translate(float dx, float dy)
     {
         output(format(`<g transform="translate(%s %s)">`, convertFloatToText(dx), convertFloatToText(dy)));
-        currentState().openedNestedGroups += 1;
+        st.openedNestedGroups += 1;
     }
 
     override void rotate(float angle)
     {
         float angleInDegrees = (angle * 180) / PI;
         output(format(`<g transform="rotate(%s)">`, convertFloatToText(angleInDegrees)));
-        currentState().openedNestedGroups += 1;
+        st.openedNestedGroups += 1;
     }
 
     override void drawImage(Image image, float x, float y)
@@ -334,17 +331,11 @@ private:
     ubyte[] _bytes;
     RenderOptions _options;
 
-    string _currentFill = "#000";
-    string _currentStroke = "#000";
-    float _currentLineWidth = 1;
-
     int _numberOfPage = 1;
     float _pageWidthMm;
     float _pageHeightMm;
 
     string _currentPath;
-    float[] _dashSegments = [];
-    float _dashOffset = 0f;
 
     string _fontFace = "Helvetica";
     FontWeight _fontWeight = FontWeight.normal;
@@ -353,21 +344,35 @@ private:
     TextAlign _textAlign = TextAlign.start;
     TextBaseline _textBaseline = TextBaseline.alphabetic;
 
+    // Hold state that can be `save`/`restore`.
     static struct State
     {
-        int openedNestedGroups; // Number of opened <g> at the point `save()` is called.
+        // Note: State.init is the default value of the stack top
+
+        /// Number of opened <g> currently.
+        int openedNestedGroups  = 0; 
+
+        /// Current fill style.
+        string currentFill      = "#000";
+
+        /// Current stroke style.
+        string currentStroke    = "#000";
+
+        /// Current line width.
+        float currentLineWidth  = 1;
+
+        /// Current dash pattern.
+        float[] dashSegments    = [];
+        float dashOffset        = 0f;
     }
     State[] _stateStack;
 
+    // return ref to current state
+    alias st = currentState;
     ref State currentState()
     {
         assert(_stateStack.length > 0);
         return _stateStack[$-1];
-    }
-
-    int currentOpenedNestedGroups()
-    {
-        return _stateStack[$-1].openedNestedGroups;
     }
 
     void output(ubyte b)
@@ -393,7 +398,8 @@ private:
 
     void beginPage()
     {
-        _stateStack ~= State(currentOpenedNestedGroups() + 1);
+        _stateStack ~= st;
+        st.openedNestedGroups++;
         output(format(`<g transform="translate(0,%s)">`, convertFloatToText(_pageHeightMm * (_numberOfPage-1))));
     }
 

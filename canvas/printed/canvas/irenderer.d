@@ -1,7 +1,7 @@
 /**
 Generic 2D vector renderer.
 
-Copyright: Guillaume Piolat 2018.
+Copyright: Guillaume Piolat 2018-2026.
 License:   $(LINK2 http://www.boost.org/LICENSE_1_0.txt, Boost License 1.0)
 */
 module printed.canvas.irenderer;
@@ -28,8 +28,14 @@ interface IRenderingContext2D
     float pageHeight();
 
     /// Push state on state stack.
-    /// What this states contains:
-    /// - transformation matrices
+    /// What this states saves:
+    ///  - transformation matrices
+    ///  - line width
+    ///  - fill style and stroke style
+    ///  - dash pattern (buggy in PDF)
+    ///
+    /// BUG: in PDF save/restore of dash pattern looks wrong.
+    ////     See Issue #24 which is pretty complex.
     void save();
 
     /// Pop state stack and restore state
